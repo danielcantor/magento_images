@@ -19,6 +19,8 @@
  * Listados (categorías, buscador, carruseles): el mismo script agrega una versión compacta del
  *   contador en cada card de un producto con contador activo, entre el nombre y las estrellas.
  *   Sin cupón. Para desactivarlo: data-cards="off" en el <script>. Analytics: placement "listado".
+ * Pedidos al dashboard: el script (el navegador lo guarda 1 h) y UNA consulta con todos los
+ *   contadores (/api/public/stock-data, guardada 5 min). Cambiar de página no genera pedidos nuevos.
  * Si algo falla o no quedan unidades, no muestra nada.
  */
 (function () {
@@ -248,21 +250,21 @@
     return stockCache[k];
   }
 
-  var activePromise;
-  function activeList() {
-    if (!activePromise) {
-      activePromise = fetch(origin + "/api/public/stock-active")
+  // Un solo pedido con todos los contadores activos (unidades, texto y cupón). El navegador
+  // lo reutiliza unos minutos, así que cambiar de página no vuelve a llamar al dashboard.
+  var dataPromise;
+  function allData() {
+    if (!dataPromise) {
+      dataPromise = fetch(origin + "/api/public/stock-data")
         .then(function (r) {
           return r.ok ? r.json() : null;
         })
         .then(function (d) {
-          var items = (d && d.items) || ((d && d.skus) || []).map(function (s) {
-            return { sku: s, id: null };
-          });
+          var items = (d && d.items) || [];
           var bySku = {}, byId = {};
           for (var i = 0; i < items.length; i++) {
-            bySku[String(items[i].sku).toLowerCase()] = items[i].sku;
-            if (items[i].id) byId[String(items[i].id)] = items[i].sku;
+            bySku[String(items[i].sku).toLowerCase()] = items[i];
+            if (items[i].id) byId[String(items[i].id)] = items[i];
           }
           return { count: items.length, bySku: bySku, byId: byId };
         })
@@ -270,7 +272,7 @@
           return { count: 0, bySku: {}, byId: {} };
         });
     }
-    return activePromise;
+    return dataPromise;
   }
 
   function load(el) {
@@ -278,7 +280,14 @@
     var base = el.getAttribute("data-endpoint") || origin;
     if (!sku || !base) return;
     el.style.display = "none";
-    stockOf(base, sku)
+    // Con otro data-endpoint se usa el pedido por producto; si no, los datos compartidos.
+    var pending =
+      base === origin
+        ? allData().then(function (all) {
+            return all.bySku[sku.toLowerCase()] || null;
+          })
+        : stockOf(base, sku);
+    pending
       .then(function (data) {
         if (!data || !data.visible || !(data.quedan > 0)) return;
         render(el, data);
@@ -341,12 +350,12 @@
     if (!attr("data-sku-selector") && !document.body.classList.contains("catalog-product-view")) return;
     var sku = readSku();
     if (!sku || !origin) return;
-    activeList().then(function (active) {
-      var match = active.bySku[sku.toLowerCase()];
-      if (!match) return;
+    allData().then(function (all) {
+      var item = all.bySku[sku.toLowerCase()];
+      if (!item || !item.visible) return;
       var el = placeholder();
       if (!el) return;
-      el.setAttribute("data-sku", match);
+      el.setAttribute("data-sku", item.sku);
       el.setAttribute("data-cupon", "si");
       el.setAttribute("data-placement", "ficha");
       load(el);
@@ -359,7 +368,7 @@
     var s = card.querySelector("[data-product-sku]");
     if (s) {
       var bySku = active.bySku[String(s.getAttribute("data-product-sku")).toLowerCase()];
-      if (bySku) return bySku;
+      if (bySku) return bySku.sku;
     }
     var idEl = card.querySelector("[data-product-id]");
     var id = idEl ? idEl.getAttribute("data-product-id") : null;
@@ -367,12 +376,12 @@
       var pb = card.querySelector('[data-price-box^="product-id-"]');
       id = pb ? pb.getAttribute("data-price-box").replace("product-id-", "") : null;
     }
-    return id ? active.byId[id] || null : null;
+    return id && active.byId[id] ? active.byId[id].sku : null;
   }
 
   function cards() {
     if (attr("data-cards") === "off" || !origin) return;
-    activeList().then(function (active) {
+    allData().then(function (active) {
       if (!active.count) return;
       var list = document.querySelectorAll(".product-item:not([data-stock-card])");
       for (var i = 0; i < list.length; i++) {

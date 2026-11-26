@@ -123,7 +123,8 @@ Al guardar un producto por la API, Magento vuelve a grabar todos sus productos v
 La lista de contadores se guarda en Magento, en un **bloque CMS desactivado** con identificador `sc-contadores-stock` (contenido JSON). No se muestra en la tienda; no lo edites ni lo actives a mano.
 
 - **Permisos**: la integración de `MAGENTO_TOKEN` necesita lectura en **Content → Elements → Blocks** (la tienda lee la lista con ese token). Los usuarios que crean o editan contadores necesitan el mismo recurso en su rol. El Inicio avisa si `MAGENTO_TOKEN` no puede leer el bloque.
-- **Caché**: lo que pide la tienda usa una copia en memoria de 10 minutos y la CDN guarda la lista de activos 5 minutos; un cambio puede tardar hasta ~10 minutos en verse en la tienda.
+- **Pedidos de la tienda**: el script (`stock-widget.js`, guardado 1 h en el navegador) hace **una sola consulta** con todos los contadores, `/api/public/stock-data`, que el navegador reutiliza 5 minutos y la CDN 2 minutos. Cambiar de página no genera pedidos nuevos a Vercel.
+- **Caché**: la lista de contadores se guarda 10 minutos en memoria del servidor. Un cambio puede tardar hasta ~10 minutos en verse en la tienda, y las unidades hasta ~7 minutos.
 - **Alternativa**: con `STOCK_WIDGETS_STORAGE=blob` se guardan en Vercel Blob (un archivo índice). En desarrollo, con `AUDIT_LOCAL_DIR`, en disco.
 
 ## Historial de acciones

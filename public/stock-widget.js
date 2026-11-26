@@ -2,12 +2,12 @@
  *
  * Modo global (recomendado): se pega UNA vez en toda la tienda. En cada ficha de producto
  * detecta el SKU y, si tiene un contador activo en el dashboard, lo muestra.
- *   <script src="https://TU-DASHBOARD/stock-widget.js" async></script>
+ *   <script src="https://TU-DASHBOARD/stock-widget.js" async><\/script>
  *   Opcional en el <script>:
  *     data-sku-selector="..."   dónde leer el SKU (atributo content o texto)
  *     data-insert-after="..."   después de qué elemento se coloca el contador
  *
- * Modo manual (un producto): <div data-stock-urgency data-sku="TU-SKU"></div> + el mismo <script>.
+ * Modo manual (un producto): <div data-stock-urgency data-sku="TU-SKU"></div> + el mismo script.
  *   El modo manual NO muestra el cupón (pensado para la home); para mostrarlo: data-cupon="si".
  *   Analytics (dataLayer):
  *     - ver_contador: una vez por página cuando la mitad del contador entra en pantalla
@@ -20,7 +20,10 @@
  *   contador en cada card de un producto con contador activo, entre el nombre y las estrellas.
  *   Sin cupón. Para desactivarlo: data-cards="off" en el <script>. Analytics: placement "listado".
  * Pedidos al dashboard: el script (el navegador lo guarda 1 h) y UNA consulta con todos los
- *   contadores (/api/public/stock-data, guardada 5 min). Cambiar de página no genera pedidos nuevos.
+ *   contadores (/api/public/stock-data, guardada 5 min), solo en páginas con fichas o cards de
+ *   productos. Cambiar de página no genera pedidos nuevos.
+ * Pegado dentro de Magento (sin pedir el script a Vercel):
+ *   <script data-stock-origin="https://TU-DASHBOARD"> …contenido de este archivo… <\/script>
  * Si algo falla o no quedan unidades, no muestra nada.
  */
 (function () {
@@ -29,8 +32,9 @@
   window.__stockUrgency = true;
 
   // currentScript puede ser null si lo inyecta Google Tag Manager: se busca por la URL.
-  var script = document.currentScript || document.querySelector('script[src*="stock-widget.js"]');
-  var origin = script && script.src ? new URL(script.src).origin : "";
+  // Pegado dentro de Magento (sin src), la dirección del dashboard va en data-origin.
+  var script = document.currentScript || document.querySelector('script[src*="stock-widget.js"]') || document.querySelector("script[data-stock-origin]");
+  var origin = script ? (script.getAttribute("data-stock-origin") || (script.src ? new URL(script.src).origin : "")).replace(/\/+$/, "") : "";
 
   function render(el, data) {
     var n = data.quedan;
@@ -381,6 +385,8 @@
 
   function cards() {
     if (attr("data-cards") === "off" || !origin) return;
+    // Sin cards de productos en la página (o ya revisadas), no se consulta al dashboard.
+    if (!document.querySelector(".product-item:not([data-stock-card])")) return;
     allData().then(function (active) {
       if (!active.count) return;
       var list = document.querySelectorAll(".product-item:not([data-stock-card])");

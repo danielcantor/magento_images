@@ -155,6 +155,12 @@ export default function StockView() {
   }
 
   const globalSnippet = `<script src="${origin}/stock-widget.js" async></script>`;
+  // Versión para pegar el script entero en Magento: cargarlo no cuenta como pedido a Vercel.
+  const [inlineSnippet, setInlineSnippet] = useState<string | null>(null);
+  async function buildInline() {
+    const code = await fetch("/stock-widget.js", { cache: "no-store" }).then((r) => r.text());
+    setInlineSnippet(`<script data-stock-origin="${origin}">\n${code.replace(/<\/script/gi, "<\\/script")}\n</script>`);
+  }
 
   const snippet = form
     ? `<div data-stock-urgency data-sku="${form.sku.replace(/"/g, "&quot;")}"${form.coupon ? ' data-cupon="si"' : ""}></div>\n<script src="${origin}/stock-widget.js" async></script>`
@@ -468,6 +474,16 @@ export default function StockView() {
                   Cada ficha detecta su SKU y muestra el contador solo si está activo aquí. No hace falta tocar productos.
                 </p>
                 <textarea readOnly rows={1} value={globalSnippet} onFocus={(e) => e.currentTarget.select()} style={{ marginTop: 6 }} />
+                <p className="muted small" style={{ margin: "8px 0 0" }}>
+                  <b>Para gastar menos pedidos de Vercel</b>, pegá el script completo en lugar de la línea de arriba: la tienda deja de pedirlo
+                  en cada visita y solo consulta los datos. Si actualizamos el script, hay que volver a copiarlo.{" "}
+                  <button type="button" className="link" onClick={() => void buildInline()}>
+                    {inlineSnippet ? "Volver a generar" : "Generar script completo"}
+                  </button>
+                </p>
+                {inlineSnippet && (
+                  <textarea readOnly rows={4} value={inlineSnippet} onFocus={(e) => e.currentTarget.select()} style={{ marginTop: 6 }} />
+                )}
               </div>
 
               <div>
